@@ -1,34 +1,40 @@
-import sqlite3
+import os
 from contextlib import contextmanager
-from pathlib import Path
 
-DB_PATH = Path(__file__).parent.parent / "subscriptions.db"
+import psycopg2
+import psycopg2.extras
 
 
 def init_db() -> None:
     with _conn() as conn:
-        conn.executescript("""
-            CREATE TABLE IF NOT EXISTS meity_subscriptions (
-                id         INTEGER PRIMARY KEY AUTOINCREMENT,
-                email      TEXT NOT NULL UNIQUE,
-                created_at TEXT NOT NULL DEFAULT (datetime('now'))
-            );
+        with conn.cursor() as cur:
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS meity_subscriptions (
+                    id         SERIAL PRIMARY KEY,
+                    email      TEXT NOT NULL UNIQUE,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                );
 
-            CREATE TABLE IF NOT EXISTS cci_subscriptions (
-                id          INTEGER PRIMARY KEY AUTOINCREMENT,
-                email       TEXT NOT NULL,
-                case_number TEXT NOT NULL,
-                case_year   TEXT NOT NULL,
-                created_at  TEXT NOT NULL DEFAULT (datetime('now')),
-                UNIQUE (email, case_number, case_year)
-            );
-        """)
+                CREATE TABLE IF NOT EXISTS cci_subscriptions (
+                    id          SERIAL PRIMARY KEY,
+                    email       TEXT NOT NULL,
+                    case_number TEXT NOT NULL,
+                    case_year   TEXT NOT NULL,
+                    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    UNIQUE (email, case_number, case_year)
+                );
+
+                CREATE TABLE IF NOT EXISTS scraper_state (
+                    key        TEXT PRIMARY KEY,
+                    value      TEXT NOT NULL,
+                    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                );
+            """)
 
 
 @contextmanager
 def _conn():
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
+    conn = psycopg2.connect(os.environ["DATABASE_URL"])
     try:
         yield conn
         conn.commit()
